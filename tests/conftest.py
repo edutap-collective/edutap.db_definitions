@@ -170,9 +170,9 @@ def make_definition_with_domain(
     `type_schema=None` leaves the domain unqualified, the shape `contract`
     reports as `unqualified_type`; passing one pins it to a schema of its own.
 
-    `constrained=True` adds exactly the parts SQLAlchemy 2.0's `DOMAIN.copy()`
-    silently drops — see the tests that pin that loss, which is a live
-    data-integrity hazard and not a cosmetic one.
+    `constrained=True` adds exactly the parts SQLAlchemy's `DOMAIN.copy()` used
+    to drop (sqlalchemy/sqlalchemy#13644) -- see the tests asserting they now
+    reach the database.
     """
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
     extras = (
