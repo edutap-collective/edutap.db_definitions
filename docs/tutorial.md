@@ -3,7 +3,7 @@
 In this tutorial, you set up `edutap.db_definitions`, announce one table
 through a tiny example package, generate its SQL, apply that SQL to a real
 PostgreSQL database, and confirm the database now matches the definition.
-You need Python 3.12 or later and a running Docker daemon.
+You need Python 3.14 or later and a running Docker daemon.
 
 ## Create a virtual environment and install the package
 

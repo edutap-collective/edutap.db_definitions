@@ -484,3 +484,18 @@ def test_photo_review_keeps_what_the_reviewer_saw():
     """
     column = metadata.tables["public.photo_review"].columns["details"]
     assert isinstance(column.type, JSONB)
+
+
+def test_photo_review_key_is_a_uuid7():
+    """Time-ordered, so consecutive entries sit next to each other in the index.
+
+    The key comes from the model's `default_factory`; the column has no server-side
+    default. Two instances, so a constant default would not pass either.
+    """
+    from edutap.db_definitions.public.tables import PhotoReview
+
+    first = PhotoReview().review_id
+    second = PhotoReview().review_id
+
+    assert first.version == 7
+    assert first != second

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking: requires Python 3.14.** `photo_review.review_id` now defaults to
+  `uuid.uuid7()`, which the standard library has only from 3.14 on. Release this
+  as 0.4.0, not 0.3.4: every consumer pins `<0.4`, and a 0.3.x release that no
+  longer installs on 3.13 would break those still running it instead of leaving
+  them on the last 0.3 release.
+- `photo_review.review_id` is a UUIDv7 rather than a UUIDv4. UUIDv7 leads with a
+  millisecond timestamp, so consecutive entries sit next to each other in the
+  primary-key index. The key is generated client-side; there is no server-side
+  default, so the schema — and the rendered DDL — do not change.
+
 ## 0.3.3
 
 - A foreign key written without a schema now resolves inside its own table's
