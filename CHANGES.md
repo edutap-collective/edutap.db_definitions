@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- An enum or domain is created in the schema it was declared in again.
+  SQLAlchemy 2.1's `Table.to_metadata` applies the table's schema to the copied
+  type, so `merged_metadata` rendered `CREATE TYPE alpha.provider` for an enum
+  declared in `typelib` on a table in `alpha`, and `public.provider` for an
+  unqualified one. `check` copies once more and compared the same moved type,
+  so the two agreed and nothing reported it. Both copies now restore the
+  declared schema (`keep_declared_type_schemas`).
+- A domain's constraints reach the database. SQLAlchemy fixed `DOMAIN.copy()`
+  (sqlalchemy/sqlalchemy#13644), and the two tests that pinned the loss now
+  assert the constraints instead, as they said to. `sqlalchemy` excludes the
+  releases that still drop them: measured, 2.0.55 and 2.1.4 are the first that
+  keep them.
+
 ## 0.3.3
 
 - A foreign key written without a schema now resolves inside its own table's

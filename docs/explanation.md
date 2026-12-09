@@ -235,32 +235,35 @@ already part of the package contract for this reason — as the answer for
 packages whose migrations carry data, rather than trying to stretch a
 metadata diff to cover it.
 
-### A domain loses its constraints on the way out
-
-One limit is not Alembic's and is worth separating from the rest, because it
-silently weakens the database rather than merely failing to describe it.
+### A domain's constraints are rendered, not compared
 
 Rendering goes through `merged_metadata`, which copies every table with
-`Table.to_metadata`; that copies every column with `Column._copy`; and that,
-for a `DOMAIN`, calls SQLAlchemy 2.0.51's `DOMAIN.copy()`, which drops
-`default`, `not_null`, `check`, `constraint_name` and `collation` (measured).
-A domain declared with `DEFAULT '1' NOT NULL CHECK (VALUE > 0)` is created as
-`CREATE DOMAIN typelib.positive_int AS INTEGER;`, so the column accepts values
-its own declaration forbids.
-`check` then reports the schema as in sync, because Alembic does not compare a
-domain's constraints — the two blind spots line up and leave nothing to notice.
+`Table.to_metadata`, and every column on the way.
+Two things that copy used to get wrong are now right, and both are pinned by
+tests.
 
-The loss belongs to SQLAlchemy, not to this tool, and the honest repair is to
-rebuild the declared type onto the copied column in `merged_metadata` rather
-than to work around it further downstream.
-It has not been built: it means reconstructing a `DOMAIN` field by field
-against a constructor signature that may change, for a construct no eduTAP
-package uses today.
-What is built is a pair of tests, one rendering-level and one against a live
-database, that pin the current output — so a SQLAlchemy release that fixes
-`DOMAIN.copy()` turns those tests red instead of changing generated DDL
-unnoticed.
-{doc}`how-to` says what to do in the meantime.
+A domain's constraints survive it.
+Until SQLAlchemy fixed `DOMAIN.copy()`
+([sqlalchemy#13644](https://github.com/sqlalchemy/sqlalchemy/issues/13644)),
+the copy dropped `default`, `not_null`, `check`, `constraint_name` and
+`collation`, and a domain declared `DEFAULT '1' NOT NULL CHECK (VALUE > 0)` was
+created as a bare `INTEGER` alias.
+Measured, 2.0.55 and 2.1.4 are the first releases that keep them; the package
+requires one of those.
+
+A type stays in the schema it was declared in.
+SQLAlchemy 2.1's `Table.to_metadata` hands every column the table's schema,
+and its type copy now applies that schema to an `Enum` or `DOMAIN` too — an
+enum declared in `typelib` on a table in `alpha` came out as `alpha.provider`
+(measured on 2.1.10).
+That contradicts what 2.1 itself says a type belongs to
+([sqlalchemy#12690](https://github.com/sqlalchemy/sqlalchemy/issues/12690)), so
+`merged_metadata`, and the copy `check` compares against, put the declared
+schema back.
+
+What remains is Alembic's limit: it does not compare a domain's constraints.
+A constraint changed in a declaration after the domain exists is reported as
+in sync, and changing it is a migration someone writes.
 
 None of this is a defect to route around inside `edutap.db_definitions`.
 It is the reason `diff` prints its limits into the document it generates,

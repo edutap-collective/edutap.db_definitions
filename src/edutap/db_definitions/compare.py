@@ -23,6 +23,7 @@ from sqlalchemy.types import TypeEngine
 from .definition import SchemaDefinition, creates_a_schema_bound_type, underlying_type
 from .render import (
     document,
+    keep_declared_type_schemas,
     merged_metadata,
     needed_schemas,
     package_provenance,
@@ -129,6 +130,7 @@ def comparison_metadata(
             schema=schema,  # ty: ignore[invalid-argument-type]
             referred_schema_fn=referred_schema_fn,
         )
+        keep_declared_type_schemas(table, copy)
         for column in copy.columns:
             column.type = _folded_type(column.type, default_schema)
     return folded
@@ -158,18 +160,10 @@ def _folded_type(type_: TypeEngine, default_schema: str | None) -> TypeEngine:
     if underlying_type(type_) is type_:
         if not creates_a_schema_bound_type(type_) or type_.schema != default_schema:
             return type_
-        # SQLAlchemy 2.0.51's DOMAIN.copy() silently drops default, not_null,
-        # check, constraint_name and collation (measured). Harmless *here*: the
-        # comparison needs the type's name and schema, and Alembic does not
-        # compare a domain's constraints at all.
-        #
-        # Not harmless in general, and what used to stand here — that rendering
-        # always goes through the declared type, never a copy — was false.
-        # `render.merged_metadata` copies every table with `Table.to_metadata`,
-        # which reaches this same `DOMAIN.copy()`, so `create` emits a domain
-        # stripped of its CHECK. See `render.merged_metadata` and the limits
-        # section of docs/explanation.md; do not reuse this helper for anything
-        # that renders from the fold.
+        # The comparison needs only the type's name and schema; Alembic does not
+        # compare a domain's constraints. Since sqlalchemy/sqlalchemy#13644 the
+        # copy keeps them anyway, so this helper no longer strips anything a
+        # renderer would miss -- still, it exists for the fold, not for output.
         unqualified = type_.copy()
         unqualified.schema = None
         return unqualified

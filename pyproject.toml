@@ -50,7 +50,11 @@ dependencies = [
     # beide Pakete gedacht sind -- konnte beide nicht zugleich haben. Dieselbe
     # Verklemmung hatte `edutap.observability_settings` am 2026-08-25.
     "edutap.data_models>=0.2.1,<0.4",
-    "sqlalchemy>=2.0",
+    # Not 2.0.0 to 2.0.54, not 2.1.0 to 2.1.3: those copy a DOMAIN without its
+    # constraints (sqlalchemy/sqlalchemy#13644), and every table is copied on the
+    # way to the rendered DDL, so the database got a domain that accepted what the
+    # declaration forbids. Measured on 2026-12-10 against each release.
+    "sqlalchemy>=2.0.55,!=2.1.0,!=2.1.1,!=2.1.2,!=2.1.3",
     "sqlmodel>=0.0.22",
 ]
 

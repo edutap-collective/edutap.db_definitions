@@ -119,26 +119,50 @@ def merged_metadata(definitions: Sequence[SchemaDefinition]) -> MetaData:
     MetaData against the whole schema, and comparing package by package would
     report every other package's tables as removed.
 
-    Known loss, and a real one: ``Table.to_metadata`` copies each column through
-    ``Column._copy``, which for a ``DOMAIN`` reaches SQLAlchemy 2.0.51's
-    ``DOMAIN.copy()`` — and that silently drops ``default``, ``not_null``,
-    ``check``, ``constraint_name`` and ``collation`` (measured). The document
-    rendered from this metadata therefore creates
-    ``CREATE DOMAIN typelib.positive_int AS INTEGER;`` for a domain the package
-    declared with ``DEFAULT '1' NOT NULL CHECK (VALUE > 0)``, so the database
-    accepts values the declaration forbids. ``check`` does not catch it either:
-    Alembic does not compare a domain's constraints.
+    The copy must not move a type. SQLAlchemy 2.1's ``Table.to_metadata`` hands
+    every column the table's schema, and ``SchemaType.copy`` now applies it: an
+    ``Enum`` or ``DOMAIN`` declared in ``typelib`` on a table in ``alpha`` came
+    out as ``alpha.provider``, and an unqualified one as ``public.provider``
+    (measured on 2.1.10; 2.0 kept the declared schema). That contradicts what
+    2.1 itself says a type belongs to -- its metadata's schema "unless specified
+    differently", never the table it happens to be used in
+    (sqlalchemy/sqlalchemy#12690) -- and the document would create the type in a
+    schema nobody declared. ``keep_declared_type_schemas`` puts it back.
 
-    The loss is SQLAlchemy's, not this function's, and the fix would be to
-    rebuild the declared type onto the copied column rather than to work around
-    it here. ``tests/test_render.py`` pins the current output so that a future
-    SQLAlchemy release changing it is noticed rather than silently absorbed.
+    A domain's constraints survive the copy since SQLAlchemy fixed
+    ``DOMAIN.copy()`` (sqlalchemy/sqlalchemy#13644; 2.0.55 and 2.1.4 are the first
+    releases that keep them, measured). ``pyproject.toml`` excludes the releases
+    before them, and ``tests/test_render.py`` asserts the constraints are rendered.
     """
     merged = MetaData(naming_convention=_shared_naming_convention(definitions))
     for definition in definitions:
         for table in definition.metadata.tables.values():
-            table.to_metadata(merged, referred_schema_fn=_keep_own_schema)
+            copy = table.to_metadata(merged, referred_schema_fn=_keep_own_schema)
+            keep_declared_type_schemas(table, copy)
     return merged
+
+
+def keep_declared_type_schemas(original: Table, copy: Table) -> None:
+    """Give each copied enum or domain the schema it was declared with.
+
+    Read from the declared type, not inferred: the declaration is the package's
+    statement of where the type lives, and ``None`` -- left to ``search_path`` --
+    is a statement too, one ``contract`` reports rather than this function
+    overriding. Unwrapped through ``ARRAY`` like everywhere else a column's type
+    is asked where it creates something; there ``to_metadata`` passes the
+    declared ``item_type`` through uncopied, so the assignment writes the value
+    the object already holds and leaves the package's metadata as it was.
+
+    Every ``to_metadata`` copy needs it, not only this module's:
+    ``compare.comparison_metadata`` copies again, and a copy that moved the type
+    there would compare a schema the document never created.
+    """
+    for column in original.columns:
+        declared = underlying_type(column.type)
+        if creates_a_schema_bound_type(declared):
+            copied = underlying_type(copy.columns[column.key].type)
+            if creates_a_schema_bound_type(copied):
+                copied.schema = declared.schema
 
 
 def _keep_own_schema(
