@@ -13,7 +13,7 @@ tables through an entry point, as before; only the contract schema moved.
 
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid7
 
 import sqlalchemy as sa
 from edutap.data_models.vocabulary import (
@@ -458,7 +458,7 @@ class PhotoReview(Base, table=True):
     )
 
     review_id: UUID = Field(
-        default_factory=uuid4,
+        default_factory=uuid7,
         sa_column=sa.Column(sa.Uuid(), primary_key=True),
         description="One row per transition, so the key cannot be the version.",
     )
