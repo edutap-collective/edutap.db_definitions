@@ -2,7 +2,7 @@
 
 import hashlib
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from sqlalchemy import create_engine, text
@@ -28,7 +28,7 @@ ADVISORY_LOCK_KEY = int.from_bytes(
 
 
 @contextmanager
-def advisory_lock(connection: Connection, key: int = ADVISORY_LOCK_KEY) -> Iterator[None]:
+def advisory_lock(connection: Connection, key: int = ADVISORY_LOCK_KEY) -> Generator[None]:
     """Hold a session-scoped advisory lock for the duration of the block.
 
     Session-scoped (`pg_advisory_lock`) rather than transaction-scoped

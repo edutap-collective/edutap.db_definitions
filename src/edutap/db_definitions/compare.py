@@ -1,9 +1,9 @@
 """Compare package definitions against a live schema."""
 
 import io
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Generator, Iterable, Iterator, Sequence
 from contextlib import contextmanager, suppress
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from alembic.autogenerate import compare_metadata, produce_migrations
 from alembic.migration import MigrationContext
@@ -120,14 +120,16 @@ def comparison_metadata(
 
     for table in merged.tables.values():
         # BLANK_SCHEMA is rejected here (it is concatenated into the table key);
-        # None is right, because `folded` itself carries no schema. SQLAlchemy's
-        # annotation omits None although the implementation documents and handles
-        # it: `schema is None` means "take the target MetaData's schema", which
-        # for `folded` is no schema at all.
+        # None is right, because `folded` itself carries no schema: `schema is
+        # None` means "take the target MetaData's schema", which for `folded` is
+        # no schema at all. SQLAlchemy 2.0's annotation omits None although the
+        # implementation documents and handles it; 2.1's includes it. A cast
+        # rather than an ignore, because an ignore is unused -- and reported --
+        # under 2.1, and both release lines are allowed.
         schema = None if table.schema == default_schema else table.schema
         copy = table.to_metadata(
             folded,
-            schema=schema,  # ty: ignore[invalid-argument-type]
+            schema=cast("str", schema),
             referred_schema_fn=referred_schema_fn,
         )
         keep_declared_type_schemas(table, copy)
@@ -167,14 +169,14 @@ def _folded_type(type_: TypeEngine, default_schema: str | None) -> TypeEngine:
         unqualified = type_.copy()
         unqualified.schema = None
         return unqualified
-    item_type = _folded_type(type_.item_type, default_schema)  # ty: ignore[unresolved-attribute]
-    if item_type is type_.item_type:  # ty: ignore[unresolved-attribute]
+    item_type = _folded_type(type_.item_type, default_schema)  # ty: ignore[missing-attribute]
+    if item_type is type_.item_type:  # ty: ignore[missing-attribute]
         return type_
     return type_.adapt(type(type_), item_type=item_type)
 
 
 @contextmanager
-def _reflection_search_path(connection: Connection) -> Iterator[None]:
+def _reflection_search_path(connection: Connection) -> Generator[None]:
     """Pin ``search_path`` to the default schema for the duration of a reflection.
 
     PostgreSQL's reflection omits the schema of everything **visible on the
