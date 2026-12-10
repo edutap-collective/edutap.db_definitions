@@ -32,7 +32,7 @@ guessing.
 
 | Version | Supported |
 |---|---|
-| 0.3.3 (latest release) | ✅ |
+| 0.4.0 (latest release) | ✅ |
 | everything older | ❌ |
 
 Supported means the newest published release. There is no long-term support line, and no older minor version is kept alive alongside it.

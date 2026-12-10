@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - **Breaking: requires Python 3.14.** `photo_review.review_id` now defaults to
-  `uuid.uuid7()`, which the standard library has only from 3.14 on. Release this
-  as 0.4.0, not 0.3.4: every consumer pins `<0.4`, and a 0.3.x release that no
-  longer installs on 3.13 would break those still running it instead of leaving
-  them on the last 0.3 release.
+  `uuid.uuid7()`, which the standard library has only from 3.14 on. Released as
+  0.4.0 rather than 0.3.4: every consumer pins `<0.4`, so one still on 3.13
+  stays on 0.3.3 instead of resolving a release it cannot install. Moving to
+  0.4 means raising both its Python floor and that pin.
 - An enum or domain is created in the schema it was declared in again.
   SQLAlchemy 2.1's `Table.to_metadata` applies the table's schema to the copied
   type, so `merged_metadata` rendered `CREATE TYPE alpha.provider` for an enum
