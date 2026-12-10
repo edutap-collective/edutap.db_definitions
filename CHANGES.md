@@ -1,12 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - **Breaking: requires Python 3.14.** `photo_review.review_id` now defaults to
-  `uuid.uuid7()`, which the standard library has only from 3.14 on. Release this
-  as 0.4.0, not 0.3.4: every consumer pins `<0.4`, and a 0.3.x release that no
-  longer installs on 3.13 would break those still running it instead of leaving
-  them on the last 0.3 release.
+  `uuid.uuid7()`, which the standard library has only from 3.14 on. Released as
+  0.4.0 rather than 0.3.4: every consumer pins `<0.4`, so one still on 3.13
+  stays on 0.3.3 instead of resolving a release it cannot install. Moving to
+  0.4 means raising both its Python floor and that pin.
+- An enum or domain is created in the schema it was declared in again.
+  SQLAlchemy 2.1's `Table.to_metadata` applies the table's schema to the copied
+  type, so `merged_metadata` rendered `CREATE TYPE alpha.provider` for an enum
+  declared in `typelib` on a table in `alpha`, and `public.provider` for an
+  unqualified one. `check` copies once more and compared the same moved type,
+  so the two agreed and nothing reported it. Both copies now restore the
+  declared schema (`keep_declared_type_schemas`).
+- A domain's constraints reach the database. SQLAlchemy fixed `DOMAIN.copy()`
+  (sqlalchemy/sqlalchemy#13644), and the two tests that pinned the loss now
+  assert the constraints instead, as they said to. `sqlalchemy` excludes the
+  releases that still drop them: measured, 2.0.55 and 2.1.4 are the first that
+  keep them.
 - `photo_review.review_id` is a UUIDv7 rather than a UUIDv4. UUIDv7 leads with a
   millisecond timestamp, so consecutive entries sit next to each other in the
   primary-key index. The key is generated client-side; there is no server-side

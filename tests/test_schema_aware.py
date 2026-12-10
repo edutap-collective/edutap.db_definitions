@@ -19,6 +19,7 @@ from sqlalchemy import (
     create_engine,
     text,
 )
+from sqlalchemy.exc import IntegrityError
 
 from edutap.db_definitions import cli
 from edutap.db_definitions.compare import (
@@ -610,30 +611,24 @@ def test_a_domain_declared_in_the_default_schema_does_not_churn(engine_with_sche
         assert "ALTER COLUMN" not in render_diff(connection, [definition])
 
 
-def test_a_domains_lost_constraints_are_invisible_to_check(engine_with_schemas):
-    """A pinned data-integrity hazard, end to end. Do not "fix" this test.
+def test_a_domains_constraints_hold_in_the_database(engine_with_schemas):
+    """The created domain refuses a value its declaration forbids.
 
-    `merged_metadata` copies the column through SQLAlchemy 2.0.51's
-    `DOMAIN.copy()`, which drops `default`, `not_null` and `check`. The created
-    domain therefore accepts values the declaration forbids — and `check` calls
-    it in sync, because Alembic does not compare a domain's constraints either.
+    This test used to pin a data-integrity hazard: SQLAlchemy's `DOMAIN.copy()`
+    dropped `default`, `not_null` and `check`, so the domain accepted `-5`, and
+    `check` called it in sync because Alembic does not compare a domain's
+    constraints. SQLAlchemy fixed the copy (sqlalchemy/sqlalchemy#13644).
 
-    Both halves are asserted on purpose: the database accepting `-5` is the
-    harm, and `check` staying green is why nobody notices. When SQLAlchemy fixes
-    `DOMAIN.copy()`, the insert starts failing and this test goes red — rewrite
-    it to assert the constraint holds, do not delete it.
+    Both halves stay asserted: the database refusing `-5` is the protection, and
+    `check` staying green shows the fix changed nothing the comparison sees.
     """
     definition = make_definition_with_domain(
         "pkg.d", schema="pass_builder", type_schema="typelib", constrained=True
     )
     apply_sql(render_create([definition]), dsn(engine_with_schemas))
 
-    with engine_with_schemas.begin() as connection:
+    with pytest.raises(IntegrityError), engine_with_schemas.begin() as connection:
         connection.execute(text("INSERT INTO pass_builder.thing (id, amount) VALUES (1, -5)"))
 
     with engine_with_schemas.connect() as connection:
-        assert (
-            connection.execute(text("SELECT amount FROM pass_builder.thing WHERE id = 1")).scalar()
-            == -5
-        )
         assert describe_changes(connection, [definition]) == []

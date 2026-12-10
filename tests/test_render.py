@@ -445,36 +445,30 @@ def test_an_unqualified_domain_renders_without_a_schema():
     assert "CREATE SCHEMA IF NOT EXISTS typelib;" not in sql
 
 
-def test_a_domains_constraints_are_lost_in_the_rendered_ddl():
-    """A pinned defect, not a desired behaviour. Do not "fix" this test.
+def test_a_domains_constraints_survive_into_the_rendered_ddl():
+    """The domain is created with the constraints it was declared with.
 
-    Measured on SQLAlchemy 2.0.51: `merged_metadata` copies each table with
-    `Table.to_metadata`, which copies each column with `Column._copy`, which for
-    a `DOMAIN` calls `DOMAIN.copy()` — and that silently drops `default`,
-    `not_null`, `check`, `constraint_name` and `collation`.
+    This test used to pin a defect: SQLAlchemy's `DOMAIN.copy()` -- which
+    `merged_metadata` reaches through `Table.to_metadata` -- dropped `default`,
+    `not_null`, `check`, `constraint_name` and `collation`, so a domain declared
+    `DEFAULT '1' NOT NULL CHECK (VALUE > 0)` was created as a bare `INTEGER`
+    alias. SQLAlchemy fixed the copy (sqlalchemy/sqlalchemy#13644); measured on
+    2026-12-10, 2.0.55 and 2.1.4 are the first releases that keep the
+    constraints, and `pyproject.toml` excludes the ones before them.
 
-    A domain declared `DEFAULT '1' NOT NULL CHECK (VALUE > 0)` is therefore
-    created as a bare `INTEGER` alias, so the database accepts values the
-    declaration forbids, and `check` reports "in sync" because Alembic does not
-    compare a domain's constraints either.
-
-    This test exists so that a SQLAlchemy release which fixes `DOMAIN.copy()`
-    turns the output green-to-red here instead of changing generated DDL
-    unnoticed. When that happens, assert the constraints are present rather than
-    deleting the test.
+    Kept rather than deleted: a release that loses them again must turn this red
+    instead of changing the generated DDL unnoticed.
     """
     definition = make_definition_with_domain(
         "pkg.d", schema="alpha", type_schema="typelib", constrained=True
     )
-    declared = definition.metadata.tables["alpha.thing"].c.amount.type
-    assert declared.not_null is True
-    assert declared.check is not None
 
     sql = render_create([definition])
 
-    assert "CREATE DOMAIN typelib.positive_int AS INTEGER;" in sql
-    assert "CHECK" not in sql
-    assert "DEFAULT" not in sql
+    assert "CREATE DOMAIN typelib.positive_int AS INTEGER" in sql
+    assert "DEFAULT '1'" in sql
+    assert "CONSTRAINT positive" in sql
+    assert "CHECK (VALUE > 0)" in sql
 
 
 def test_an_unqualified_foreign_key_resolves_inside_its_own_schema():
